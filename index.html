@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mall Tycoon</title>
+<meta name="claude:search" content="A top-down mall management game where you expand a building on a tile grid, zone shops like clothing, electronics, toys and a food court, and place shelves and products that customers browse and buy. Shoppers walk in, have needs like hunger and restrooms, pay at registers, drop litter, and sometimes shoplift. A tycoon sim in the style of prison or hospital builder games, with day reports, goals, staff and pricing.">
+<style>
+/* VOICE: playful tycoon sim, warm and toy-like
+   IDEA: an architect's blueprint table for a shopping mall
+   PICTURE: the live mall map itself, full screen
+   COLOUR and TYPE: night-navy chrome, warm cream floors, marigold accent; Fredoka + Nunito
+   LAYOUT: map fills screen, HUD on top, build tray at the bottom */
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@600;700;800&display=swap');
+:root{--bg:#1b2030;--panel:#262d40;--ink:#f4f5fa;--mut:#9ca5bb;--acc:#ffb547;--good:#5fd38d;--bad:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:600 14px/1.35 Nunito,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#top{position:fixed;top:0;left:0;right:0;pointer-events:none}
+#hud{display:flex;gap:6px;align-items:center;padding:8px 10px;background:linear-gradient(#1b2030f5,#1b2030d8);flex-wrap:wrap;pointer-events:auto}
+.stat{background:#ffffff12;border-radius:10px;padding:5px 9px;font-weight:800;white-space:nowrap}
+#money{color:var(--good);font-family:Fredoka,sans-serif;font-size:16px}
+#rating{color:var(--acc)}
+#speed{display:flex;gap:4px;margin-left:auto}
+.btn{background:#ffffff14;border:0;border-radius:10px;padding:6px 10px;min-width:38px;min-height:34px;font-weight:800}
+.btn.on{background:var(--acc);color:#222}
+#goal,#evt{margin:6px 10px 0;display:none;pointer-events:auto;background:#262d40ee;border-radius:12px;padding:7px 11px;font-size:13px;width:fit-content;max-width:calc(100% - 20px);box-shadow:0 4px 14px #0005}
+#goal b{color:var(--acc)}
+#evt{background:#3a2f5aee}
+#bottom{position:fixed;left:0;right:0;bottom:0;background:#1b2030f5;padding-bottom:env(safe-area-inset-bottom)}
+#hint{padding:7px 12px 2px;color:var(--mut);font-size:12.5px;min-height:24px}
+#hint.err{color:var(--bad)}
+.row{display:flex;gap:6px;overflow-x:auto;padding:4px 8px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+#chips:empty{display:none}
+.tool{flex:0 0 auto;width:82px;background:#ffffff10;border:2px solid transparent;border-radius:12px;padding:6px 4px;text-align:center}
+.tool .ic{font-size:24px;display:block;line-height:1.15}
+.tool .nm{font-size:11.5px;display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool .pr{font-size:11px;color:var(--acc);display:block}
+.tool .sb{font-size:10.5px;color:var(--good);display:block}
+.tool.on{border-color:var(--acc);background:#ffb54722}
+.chip{flex:0 0 auto;border-radius:20px;padding:7px 11px;background:#ffffff12;border:0;font-size:12.5px;white-space:nowrap}
+.chip.on{background:var(--acc);color:#222}
+.note{color:var(--mut);padding:10px 4px;font-size:13px}
+#cats{display:flex;border-top:1px solid #ffffff14}
+#cats button{flex:1;background:none;border:0;color:var(--mut);padding:7px 2px 9px;font-size:11px;font-weight:800}
+#cats button span{display:block;font-size:20px}
+#cats button.on{color:var(--acc)}
+#panel{position:fixed;left:8px;right:8px;max-width:400px;margin:0 auto;background:var(--panel);border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px #0009;display:none;max-height:52vh;overflow:auto}
+.ph{display:flex;align-items:center;justify-content:space-between;font-family:Fredoka,sans-serif;font-size:18px;margin-bottom:6px}
+.x{background:#ffffff14;border:0;border-radius:10px;width:34px;height:34px}
+.kv{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #ffffff0d}
+.kv span:last-child{font-weight:800}
+.bar{height:8px;background:#ffffff14;border-radius:6px;overflow:hidden;margin:3px 0 7px}
+.bar i{display:block;height:100%;border-radius:6px}
+.warn{color:var(--bad);font-size:13px;margin:4px 0}
+.ok{color:var(--good);font-size:13px;margin:4px 0}
+.small{color:var(--mut);font-size:12px}
+.acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.acts button{flex:1;border:0;border-radius:12px;padding:10px;background:#ffffff16;font-weight:800;min-height:44px}
+.acts .pri{background:var(--acc);color:#222}
+.acts .dan{background:#ff6b6b33;color:#ffb3b3}
+input[type=range]{width:100%;accent-color:var(--acc);height:30px}
+label.ck{display:flex;gap:8px;align-items:center;margin:6px 0}
+label.ck input{width:20px;height:20px;accent-color:var(--acc)}
+#toasts{position:fixed;left:50%;transform:translateX(-50%);top:110px;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:92%;max-width:420px}
+.toast{background:#262d40f0;border-radius:12px;padding:8px 13px;box-shadow:0 6px 20px #0007;animation:tin .25s ease;font-size:13.5px;text-align:center}
+@keyframes tin{from{opacity:0;transform:translateY(-8px)}}
+#modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+.card{background:var(--panel);border-radius:18px;padding:18px;max-width:440px;width:100%;max-height:86vh;overflow:auto;box-shadow:0 20px 50px #000a}
+.card h2{font-family:Fredoka,sans-serif;margin:0 0 10px;font-size:24px;line-height:1.1}
+.card h3{font-family:Fredoka,sans-serif;margin:14px 0 6px;font-size:16px;color:var(--acc)}
+.card p,.card li{font-size:14px;color:#dde1ee}
+.card ul{padding-left:18px;margin:6px 0}
+.big{font-family:Fredoka,sans-serif;font-size:30px}
+.gl{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #ffffff0d}
+.gl .c{font-size:18px}
+.mbtn{display:block;width:100%;text-align:left;border:0;border-radius:12px;padding:12px;margin:6px 0;background:#ffffff12;font-weight:800;min-height:44px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="top">
+  <div id="hud">
+    <div class="stat" id="money">$8,000</div>
+    <div class="stat" id="clock">Day 1 · 9:00</div>
+    <div class="stat" id="rating">★★★☆☆</div>
+    <div class="stat" id="vis">👥 0</div>
+    <div id="speed">
+      <button class="btn" data-s="0" aria-label="Pause">⏸</button>
+      <button class="btn on" data-s="1" aria-label="Normal speed">▶</button>
+      <button class="btn" data-s="2" aria-label="Fast">⏩</button>
+      <button class="btn" data-s="4" aria-label="Fastest">⏭</button>
+      <button class="btn" id="menuBtn" aria-label="Menu">☰</button>
+    </div>
+  </div>
+  <div id="goal"></div>
+  <div id="evt"></div>
+</div>
+<div id="toasts"></div>
+<div id="panel"></div>
+
+<div id="bottom">
+  <div id="hint">Welcome! Open the 🏬 Shops tab and drag inside the mall to zone your first store.</div>
+  <div id="chips" class="row"></div>
+  <div id="tools" class="row"></div>
+  <div id="cats">
+    <button data-c="select" class="on"><span>👆</span>Select</button>
+    <button data-c="build"><span>🏗️</span>Build</button>
+    <button data-c="shops"><span>🏬</span>Shops</button>
+    <button data-c="items"><span>📦</span>Items</button>
+    <button data-c="extras"><span>🌿</span>Extras</button>
+    <button data-c="staff"><span>👷</span>Staff</button>
+  </div>
+</div>
+
+<div id="modal"><div class="card" id="card"></div></div>
+
+<script>
+{
+// ================= DATA =================
+const T=32,W=56,H=40,PARK=H-7;
+const ZONES={
+  clothing:{n:'Clothing',i:'👕',col:'#f6b8c6',c:25,min:3},
+  electronics:{n:'Electronics',i:'📱',col:'#a9cff2',c:40,min:3},
+  toys:{n:'Toy Store',i:'🧸',col:'#ffd98a',c:25,min:3},
+  books:{n:'Bookstore',i:'📚',col:'#dcc5a2',c:20,min:3},
+  grocery:{n:'Grocery',i:'🛒',col:'#bde7ab',c:30,min:4},
+  sports:{n:'Sports',i:'⚽',col:'#cbbcf2',c:30,min:3},
+  food:{n:'Food Court',i:'🍔',col:'#ffc79f',c:30,min:4},
+  restroom:{n:'Restroom',i:'🚻',col:'#bfe7ec',c:20,min:2},
+};
+const RETAIL=['clothing','electronics','toys','books','grocery','sports'];
+// k: sell | register | decor | food | seat | toilet | bench | bin | atm | vend
+const OBJ={
+  register:{n:'Cash Register',i:'🧾',z:'retail',c:300,k:'register',wage:40},
+  tshirt:{n:'T-Shirt Rack',i:'👕',z:'clothing',c:200,k:'sell',p:25,w:10,s:15},
+  jeans:{n:'Jeans Shelf',i:'👖',z:'clothing',c:250,k:'sell',p:45,w:20,s:12},
+  dress:{n:'Dress Rack',i:'👗',z:'clothing',c:300,k:'sell',p:60,w:25,s:10},
+  shoes:{n:'Shoe Wall',i:'👟',z:'clothing',c:350,k:'sell',p:80,w:35,s:10},
+  hats:{n:'Hat Stand',i:'🧢',z:'clothing',c:150,k:'sell',p:20,w:7,s:15},
+  mirror:{n:'Mirror',i:'🪞',z:'clothing',c:120,k:'decor',a:2},
+  phones:{n:'Phone Counter',i:'📱',z:'electronics',c:800,k:'sell',p:500,w:320,s:6},
+  tv:{n:'TV Display',i:'📺',z:'electronics',c:1000,k:'sell',p:700,w:450,s:4},
+  laptop:{n:'Laptop Table',i:'💻',z:'electronics',c:1200,k:'sell',p:900,w:600,s:4},
+  headph:{n:'Headphones',i:'🎧',z:'electronics',c:400,k:'sell',p:90,w:40,s:12},
+  games:{n:'Video Games',i:'🎮',z:'electronics',c:350,k:'sell',p:60,w:30,s:15},
+  plush:{n:'Plushie Bin',i:'🧸',z:'toys',c:200,k:'sell',p:20,w:8,s:20},
+  robots:{n:'Robot Shelf',i:'🤖',z:'toys',c:300,k:'sell',p:45,w:20,s:12},
+  puzzle:{n:'Puzzles',i:'🧩',z:'toys',c:180,k:'sell',p:18,w:7,s:18},
+  kites:{n:'Kite Rack',i:'🪁',z:'toys',c:220,k:'sell',p:30,w:12,s:12},
+  balloon:{n:'Balloons',i:'🎈',z:'toys',c:100,k:'decor',a:2},
+  novels:{n:'Novel Shelf',i:'📚',z:'books',c:200,k:'sell',p:15,w:6,s:25},
+  comics:{n:'Comics Rack',i:'📖',z:'books',c:180,k:'sell',p:12,w:5,s:20},
+  mags:{n:'Magazines',i:'📰',z:'books',c:120,k:'sell',p:6,w:2,s:30},
+  notebk:{n:'Stationery',i:'✏️',z:'books',c:150,k:'sell',p:8,w:3,s:25},
+  rchair:{n:'Reading Chair',i:'🛋️',z:'books',c:200,k:'decor',a:2},
+  milk:{n:'Dairy Fridge',i:'🥛',z:'grocery',c:400,k:'sell',p:4,w:1.5,s:30},
+  produce:{n:'Produce Stand',i:'🍎',z:'grocery',c:250,k:'sell',p:3,w:1,s:35},
+  snacks:{n:'Snack Aisle',i:'🍿',z:'grocery',c:250,k:'sell',p:5,w:2,s:30},
+  bread:{n:'Bakery Case',i:'🥖',z:'grocery',c:300,k:'sell',p:6,w:2,s:25},
+  cheese:{n:'Cheese Counter',i:'🧀',z:'grocery',c:350,k:'sell',p:9,w:4,s:20},
+  balls:{n:'Ball Cage',i:'⚽',z:'sports',c:250,k:'sell',p:30,w:12,s:15},
+  bikes:{n:'Bike Rack',i:'🚲',z:'sports',c:600,k:'sell',p:350,w:200,s:4},
+  racket:{n:'Rackets',i:'🎾',z:'sports',c:300,k:'sell',p:70,w:30,s:10},
+  weights:{n:'Weights',i:'🏋️',z:'sports',c:400,k:'sell',p:120,w:60,s:8},
+  jersey:{n:'Jerseys',i:'🎽',z:'sports',c:250,k:'sell',p:55,w:22,s:12},
+  burger:{n:'Burger Stand',i:'🍔',z:'food',c:600,k:'food',p:10,w:3,s:40,wage:30},
+  pizza:{n:'Pizza Oven',i:'🍕',z:'food',c:600,k:'food',p:9,w:2.5,s:40,wage:30},
+  noodle:{n:'Noodle Bar',i:'🍜',z:'food',c:650,k:'food',p:11,w:3.5,s:35,wage:30},
+  coffee:{n:'Coffee Bar',i:'☕',z:'food',c:400,k:'food',p:5,w:1,s:50,wage:30,snack:1},
+  icecream:{n:'Ice Cream',i:'🍦',z:'food',c:350,k:'food',p:4,w:1,s:50,wage:30,snack:1},
+  table:{n:'Dining Table',i:'🍽️',z:'food',c:150,k:'seat'},
+  toilet:{n:'Toilet',i:'🚽',z:'restroom',c:250,k:'toilet'},
+  sink:{n:'Sink',i:'🚰',z:'restroom',c:150,k:'decor',a:1},
+  bench:{n:'Bench',i:'🪑',z:null,c:100,k:'bench'},
+  plant:{n:'Plant',i:'🪴',z:null,c:60,k:'decor',a:2},
+  bin:{n:'Trash Bin',i:'🗑️',z:null,c:50,k:'bin'},
+  tree:{n:'Holiday Tree',i:'🎄',z:null,c:400,k:'decor',a:4,r:4},
+  fountain:{n:'Fountain',i:'⛲',z:null,c:1500,k:'decor',a:6,r:5},
+  atm:{n:'ATM',i:'🏧',z:null,c:500,k:'atm'},
+  vending:{n:'Vending Machine',i:'🥤',z:null,c:350,k:'vend',p:2,w:.6,s:30,snack:1},
+  arcade:{n:'Arcade Cabinet',i:'🕹️',z:null,c:800,k:'vend',p:3,w:0,s:999,fun:1},
+};
+const STAFF={janitor:{n:'Janitor',i:'🧹',wage:70,hire:200,col:'#3ba776'},guard:{n:'Security Guard',i:'👮',wage:90,hire:300,col:'#2d4a8a'}};
+const EVENTS=[
+  {id:'rain',t:'☔ Rainy day — people are sheltering in malls today!',mult:1.3},
+  {id:'payday',t:'💰 Payday — shoppers have bigger budgets!',mult:1.1,budget:1.6},
+  {id:'rush',t:'🎄 Holiday rush — crowds everywhere!',mult:1.6},
+  {id:'heat',t:'🥵 Heatwave — everyone is hungry and thirsty.',mult:1.1,heat:1},
+  {id:'vip',t:'⭐ A celebrity is visiting this afternoon. Keep them happy!',mult:1.15,vip:1},
+];
+const GOALS=[
+  {t:'Open a shop with a cash register and stocked items',r:500,f:()=>openShops()>=1},
+  {t:'Serve 25 customers',r:500,f:()=>S.served>=25},
+  {t:'Build a Food Court with a stand and a dining table',r:800,f:()=>countK('food')>=1&&countK('seat')>=1},
+  {t:'Build a Restroom with a toilet',r:500,f:()=>countK('toilet')>=1},
+  {t:'Run 4 different kinds of shop',r:1500,f:()=>new Set(zlist().filter(z=>RETAIL.includes(z.t)).map(z=>z.t)).size>=4},
+  {t:'Hire a janitor and a security guard',r:600,f:()=>S.staff.some(s=>s.kind==='janitor')&&S.staff.some(s=>s.kind==='guard')},
+  {t:'Make $2,500 revenue in one day',r:2000,f:()=>S.today.rev>=2500},
+  {t:'Reach a 4-star rating',r:3000,f:()=>S.moods.length>=20&&rating()>=4},
+  {t:'Have $50,000 in the bank',r:5000,f:()=>S.money>=50000},
+];
+const D4=[[1,0],[-1,0],[0,1],[0,-1]];
+const idx=(x,y)=>y*W+x, inB=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
+const rnd=n=>Math.floor(Math.random()*n), clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const fmt=n=>(n<0?'-$':'$')+Math.abs(Math.round(n)).toLocaleString();
+const hash=(x,y)=>{let h=x*374761393+y*668265263;h=(h^(h>>13))*1274126177;return ((h^(h>>16))>>>0)/4294967295};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ================= STATE =================
+let S, C=[], FX=[], appeal=new Float32Array(W*H), bins=[], nextCid=1, spawnAcc=0, closing=false, modalOpen=false;
+function newToday(){return{rev:0,restock:0,cust:0,sales:0,stolen:0,caught:0,missing:{},empty:0,noReg:0}}
+function newGame(){
+  S={v:1,money:8000,day:1,time:540,speed:1,floor:new Uint8Array(W*H),zone:new Int16Array(W*H).fill(-1),obj:new Int32Array(W*H).fill(-1),
+    litter:new Uint8Array(W*H),entr:[],objs:{},zones:{},nid:1,staff:[],moods:[],served:0,goals:[],today:newToday(),event:null,ads:0,helped:0};
+  const x0=17,y0=12,w=22,h=14;
+  for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++)S.floor[idx(x,y)]=1;
+  S.entr.push(idx(x0+11,y0+h-1));
+  C=[];FX=[];closing=false;recalc();
+}
+function save(){
+  try{localStorage.setItem('mallTycoon1',JSON.stringify({...S,floor:Array.from(S.floor),zone:Array.from(S.zone),obj:Array.from(S.obj),litter:Array.from(S.litter),staff:S.staff.map(s=>({id:s.id,kind:s.kind}))}))}catch(e){}
+}
+function load(){
+  try{const raw=localStorage.getItem('mallTycoon1');if(!raw)return false;const d=JSON.parse(raw);
+    d.floor=Uint8Array.from(d.floor);d.zone=Int16Array.from(d.zone);d.obj=Int32Array.from(d.obj);d.litter=Uint8Array.from(d.litter);
+    S=d;S.staff=d.staff.map(s=>mkStaff(s.kind,s.id));C=[];FX=[];closing=false;recalc();return true;}catch(e){return false}
+}
+const zlist=()=>Object.values(S.zones);
+const olist=()=>Object.values(S.objs);
+function countK(k){return olist().filter(o=>OBJ[o.t].k===k).length}
+function openShops(){return zlist().filter(z=>RETAIL.includes(z.t)&&z.regs>0&&z.stocked>0).length}
+function rating(){if(!S.moods.length)return 3;return clamp(S.moods.reduce((a,b)=>a+b,0)/S.moods.length/20,0,5)}
+function walk(t){return S.floor[t]===1&&S.obj[t]<0}
+function nbrs(t){const x=t%W,y=(t/W)|0,r=[];for(const[dx,dy]of D4){const nx=x+dx,ny=y+dy;if(inB(nx,ny))r.push(idx(nx,ny))}return r}
+const adjWalk=t=>nbrs(t).filter(walk);
+
+function recalc(){
+  appeal=new Float32Array(W*H);bins=[];
+  for(const z of zlist()){z.decor=0;z.regs=0;z.stocked=0;z.items=0}
+  for(const o of olist()){
+    const d=OBJ[o.t],z=S.zones[o.z];
+    if(d.k==='bin')bins.push(o);
+    if(d.a){const r=d.r||3;for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const x=o.x+dx,y=o.y+dy;if(!inB(x,y))continue;const ds=Math.hypot(dx,dy);if(ds<=r)appeal[idx(x,y)]+=d.a*(1-ds/(r+1))}if(z)z.decor++}
+    if(z){if(d.k==='register')z.regs++;if(d.k==='sell'||d.k==='food'){z.items++;if(o.stock>0)z.stocked++}}
+  }
+}
+
+// ================= PATHING =================
+function bfs(start,goals){
+  if(goals.has(start))return{path:[],end:start};
+  const prev=new Int32Array(W*H).fill(-2);prev[start]=-1;const q=[start];let h=0;
+  while(h<q.length){const t=q[h++],x=t%W,y=(t/W)|0;
+    for(let k=0;k<4;k++){const nx=x+D4[k][0],ny=y+D4[k][1];if(nx<0||ny<0||nx>=W||ny>=H)continue;const n=ny*W+nx;
+      if(prev[n]!==-2||!walk(n))continue;prev[n]=t;
+      if(goals.has(n)){const p=[];let u=n;while(u!==start){p.push(u);u=prev[u]}p.reverse();return{path:p,end:n}}
+      q.push(n)}}
+  return null;
+}
+function reach(block){
+  const seen=new Uint8Array(W*H),q=[];
+  for(const e of S.entr)if(e!==block&&walk(e)&&!seen[e]){seen[e]=1;q.push(e)}
+  let h=0;while(h<q.length){const t=q[h++];for(const n of nbrs(t))if(!seen[n]&&n!==block&&walk(n)){seen[n]=1;q.push(n)}}
+  return seen;
+}
+function blocksPath(ti){
+  const b=reach(-1),a=reach(ti);let cb=0,ca=0;for(let i=0;i<W*H;i++){cb+=b[i];ca+=a[i]}
+  if(ca<cb-(b[ti]?1:0))return true;
+  const ok=t=>nbrs(t).some(n=>a[n]);
+  if(!ok(ti))return true;
+  for(const o of olist()){const t=idx(o.x,o.y);if(nbrs(t).some(n=>b[n])&&!ok(t))return true}
+  return false;
+}
+const tileOf=c=>idx(clamp(Math.floor(c.x),0,W-1),clamp(Math.floor(c.y),0,H-1));
+function goTo(c,goals,cb){const r=bfs(tileOf(c),goals);if(!r)return false;c.path=r.path;c.goals=goals;c.end=r.end;c.cb=cb;c.st='walk';return true}
+function goalsFor(list){const m=new Map();for(const o of list)for(const t of adjWalk(idx(o.x,o.y)))if(!m.has(t))m.set(t,o.id);return m}
+function goToObjs(c,list,cb){if(!list.length)return false;const g=goalsFor(list);if(!g.size)return false;return goTo(c,g,cb)}
+const objsWhere=f=>olist().filter(o=>f(o,OBJ[o.t]));
+function walkStep(c,dt){
+  if(!c.path.length){c.st=c.staff?'idle':'decide';const cb=c.cb;c.cb=null;cb&&cb(c,c.goals.get(c.end));return}
+  const n=c.path[0];
+  if(!walk(n)){const r=bfs(tileOf(c),c.goals);if(!r){c.path=[];c.cb=null;c.st=c.staff?'idle':'decide';return}c.path=r.path;c.end=r.end;return}
+  const tx=n%W+.5,ty=((n/W)|0)+.5,dx=tx-c.x,dy=ty-c.y,d=Math.hypot(dx,dy),st=(c.spd||2.6)*dt;
+  if(d<=st){c.x=tx;c.y=ty;c.path.shift()}else{c.x+=dx/d*st;c.y+=dy/d*st}
+  c.bob=(c.bob||0)+dt*12;
+}
+function setAct(c,name,time,done){c.st=name;c.timer=time;c.done=done}
+
+// ================= CUSTOMERS =================
+const SHIRTS=['#e85d75','#4f8fe8','#f0a73a','#52b788','#9b6be0','#e8734f','#3fb6c6','#d65db1','#7a8a99'];
+const SKIN=['#f5d0b0','#e8b48a','#c98b5c','#8d5a3b','#5e3a24','#f9e0c7'];
+function spawn(vip){
+  const e=S.entr[rnd(S.entr.length)];
+  const wants=[];const nw=1+rnd(3);for(let i=0;i<nw;i++){const t=RETAIL[rnd(RETAIL.length)];if(!wants.includes(t))wants.push(t)}
+  const rich=vip||Math.random()<.1;
+  let budget=40+rnd(200);if(wants.includes('electronics'))budget+=rnd(900);if(rich)budget*=4;if(S.event&&S.event.budget)budget*=S.event.budget;if(vip)budget=6000;
+  const thief=!vip&&Math.random()<.045;
+  C.push({id:nextCid++,x:e%W+.5,y:((e/W)|0)+.5,path:[],st:'decide',wants,budget,hunger:rnd(55),bladder:rnd(45),energy:60+rnd(40),
+    mood:vip?80:70,cart:[],shop:-1,timer:0,thief,vip,rich,col:thief?'#30333b':vip?'#f5c542':SHIRTS[rnd(SHIRTS.length)],skin:SKIN[rnd(SKIN.length)],
+    ox:(Math.random()-.5)*.35,oy:(Math.random()-.5)*.35,age:0,visited:0,spent:0,th:null,thT:0,browsed:0,spd:vip?2:2.2+Math.random()*.8,flags:{}});
+}
+function think(c,e){c.th=e;c.thT=2.4}
+const cartSum=c=>c.cart.reduce((a,b)=>a+b.p,0);
+function fx(x,y,s,col){FX.push({x,y,s,col,t:1.6})}
+function face(c,o){c.fx=o.x+.5-c.x;c.fy=o.y+.5-c.y}
+function nearBin(t){const x=t%W,y=(t/W)|0;return bins.some(b=>Math.abs(b.x-x)+Math.abs(b.y-y)<=5)}
+function dropLitter(c,ch){const t=tileOf(c);if(Math.random()<ch&&S.floor[t]&&!nearBin(t))S.litter[t]=Math.min(3,S.litter[t]+1)}
+function miss(c,k){if(!c.flags[k]){c.flags[k]=1;S.today.missing[k]=(S.today.missing[k]||0)+1}}
+
+function decide(c){
+  if(c.leaving||closing){leave(c);return}
+  if(c.bladder>75){if(tryUse(c,'toilet'))return;if(c.bladder>90)miss(c,'restroom')}
+  if(c.hunger>70){if(tryFood(c))return;if(c.hunger>85){miss(c,'food');if(!c.flags.hm){c.flags.hm=1;think(c,'🍽️');c.mood-=8}}}
+  if(c.energy<25&&tryUse(c,'bench'))return;
+  if(c.budget<30&&c.wants.length&&!c.flags.atm&&tryUse(c,'atm'))return;
+  while(c.wants.length){
+    const t=c.wants[0];
+    if(!zlist().some(z=>z.t===t)){miss(c,t);think(c,'❓'+ZONES[t].i);c.mood-=5;c.wants.shift();continue}
+    if(goShopType(c,t))return;
+    S.today.empty++;think(c,'📦');c.mood-=8;c.wants.shift();
+  }
+  if(c.visited<6&&c.age<240&&Math.random()<.35&&impulse(c))return;
+  leave(c);
+}
+function goShopType(c,type){
+  const list=objsWhere((o,d)=>d.k==='sell'&&o.stock>0&&S.zones[o.z]&&S.zones[o.z].t===type);
+  c.browsed=0;return goToObjs(c,list,browseArrive);
+}
+function browseArrive(c,oid){const o=S.objs[oid];if(!o)return;c.shop=o.z;c.obj=oid;face(c,o);setAct(c,'browse',1+Math.random()*1.6,afterBrowse)}
+function buyChance(c,z){
+  const mk=c.rich?1+(z.markup-1)*.5:z.markup;
+  return clamp(.55+(1-mk)*.65+Math.min(.15,z.decor*.04)+(c.mood-50)/250,.02,.95);
+}
+function afterBrowse(c){
+  const o=S.objs[c.obj],z=o&&S.zones[o.z];
+  if(o&&z){const d=OBJ[o.t],price=d.p*z.markup,free=c.budget-cartSum(c);
+    if(o.stock>0){
+      if(price>free)think(c,'💸');
+      else if(Math.random()<buyChance(c,z)){o.stock--;c.cart.push({p:price,o:o.id});think(c,d.i);autoRestock(o)}
+      else if(z.markup>1.3&&Math.random()<.6)think(c,'🤑');
+    }
+  }
+  c.browsed++;
+  if(z&&c.browsed<4&&Math.random()<.5){const l=objsWhere((x,d)=>x.z===z.id&&d.k==='sell'&&x.stock>0&&x.id!==c.obj);if(l.length&&goToObjs(c,l,browseArrive))return}
+  checkout(c);
+}
+function dropCart(c){for(const it of c.cart){const o=S.objs[it.o];if(o)o.stock=Math.min(OBJ[o.t].s,o.stock+1)}c.cart=[]}
+function checkout(c){
+  const z=S.zones[c.shop];
+  if(!c.cart.length||!z){finishShop(c);return}
+  if(c.thief){think(c,'😏');c.leaving=true;leave(c);return}
+  const regs=objsWhere((o,d)=>o.z===z.id&&d.k==='register');
+  if(!regs.length||!goToObjs(c,regs,(c,oid)=>{const r=S.objs[oid];if(!r){dropCart(c);finishShop(c);return}face(c,r);setAct(c,'pay',1.4,pay)})){
+    dropCart(c);think(c,'🧾❌');c.mood-=15;S.today.noReg++;finishShop(c);
+  }
+}
+function pay(c){
+  const tot=cartSum(c);if(!tot){finishShop(c);return}
+  S.money+=tot;S.today.rev+=tot;S.today.sales+=c.cart.length;c.budget-=tot;c.spent+=tot;
+  const z=S.zones[c.shop];if(z){z.rev+=tot;z.revToday+=tot}
+  fx(c.x,c.y-.7,'+'+fmt(tot),'#5fd38d');c.cart=[];c.mood=Math.min(100,c.mood+6);think(c,c.vip?'🤩':'😊');finishShop(c);
+}
+function finishShop(c){const z=S.zones[c.shop];if(z){const i=c.wants.indexOf(z.t);if(i>=0)c.wants.splice(i,1)}c.visited++;c.shop=-1;c.st='decide'}
+function impulse(c){
+  if(Math.random()<.25){const arc=objsWhere((o,d)=>d.fun);
+    if(arc.length&&c.budget>=3&&goToObjs(c,arc,(c,oid)=>{const o=S.objs[oid];if(!o)return;face(c,o);setAct(c,'play',4,c=>{const p=OBJ[o.t].p;if(c.budget>=p){c.budget-=p;S.money+=p;S.today.rev+=p;fx(c.x,c.y-.7,'+$'+p,'#5fd38d');c.mood=Math.min(100,c.mood+12);think(c,'🎉')}c.visited++})}))return true}
+  const types=[...new Set(zlist().filter(z=>RETAIL.includes(z.t)).map(z=>z.t))];
+  if(!types.length)return false;return goShopType(c,types[rnd(types.length)]);
+}
+function tryFood(c){
+  const list=objsWhere((o,d)=>(d.k==='food'||(d.k==='vend'&&!d.fun))&&o.stock>0);
+  return goToObjs(c,list,(c,oid)=>{const o=S.objs[oid];if(!o||o.stock<=0)return;face(c,o);setAct(c,'order',1.5,()=>buyFood(c,o))});
+}
+function buyFood(c,o){
+  const d=OBJ[o.t],z=S.zones[o.z],price=d.p*(z?z.markup:1);
+  if(o.stock<=0)return;
+  if(c.budget<price){think(c,'💸');c.hunger=Math.max(0,c.hunger-20);return}
+  o.stock--;c.budget-=price;c.spent+=price;S.money+=price;S.today.rev+=price;S.today.sales++;if(z){z.rev+=price;z.revToday+=price}
+  fx(c.x,c.y-.7,'+'+fmt(price),'#5fd38d');autoRestock(o);think(c,d.i);
+  c.hunger=Math.max(0,c.hunger-(d.snack?45:100));
+  const tables=objsWhere((t,dd)=>dd.k==='seat');
+  if(!d.snack&&tables.length&&goToObjs(c,tables,(c,tid)=>{const tb=S.objs[tid];if(tb)face(c,tb);setAct(c,'eat',5,c=>{c.mood=Math.min(100,c.mood+7);c.energy=Math.min(100,c.energy+25);dropLitter(c,.3);think(c,'😋')})}))return;
+  setAct(c,'eat',2.5,c=>{if(!d.snack)c.mood-=4;dropLitter(c,d.snack?.35:.55)});
+}
+function tryUse(c,k){
+  const list=objsWhere((o,d)=>d.k===k);
+  return goToObjs(c,list,(c,oid)=>{const o=S.objs[oid];if(!o)return;face(c,o);
+    if(k==='toilet')setAct(c,'use',3,c=>{c.bladder=0;const z=S.zones[o.z];c.mood=Math.min(100,c.mood+(z&&z.decor?8:3));think(c,'😌')});
+    else if(k==='bench')setAct(c,'sit',5,c=>{c.energy=100;c.mood=Math.min(100,c.mood+3)});
+    else if(k==='atm')setAct(c,'atm',2,c=>{c.flags.atm=1;c.budget+=80+rnd(250);S.money+=2;S.today.rev+=2;think(c,'💵')});
+  });
+}
+function leave(c){c.leaving=true;if(!goTo(c,new Map(S.entr.map(e=>[e,1])),exitMall))exitMall(c)}
+function exitMall(c){
+  if(c.thief&&c.cart.length){const v=cartSum(c);S.today.stolen+=v;if(Math.random()<.5)toast(`🦹 A shoplifter got away with ${fmt(v)} of goods!`)}
+  else if(!c.thief){S.moods.push(clamp(c.mood,0,100));if(c.vip){for(let i=0;i<6;i++)S.moods.push(clamp(c.mood,0,100));toast(c.mood>60?'⭐ The celebrity loved your mall! Rating boosted.':'⭐ The celebrity left unimpressed…')}
+    while(S.moods.length>80)S.moods.shift();S.today.cust++;S.served++}
+  c.gone=true;if(sel&&sel.k==='cust'&&sel.id===c.id)closePanel();
+}
+function stepC(c,dt,gm){
+  c.age+=gm;if(c.thT>0)c.thT-=dt;
+  const heat=S.event&&S.event.heat?1.7:1;
+  c.hunger+=gm*.3*heat;c.bladder+=gm*.25;c.energy-=gm*.2;
+  const t=tileOf(c);let lit=0;for(const n of[t,...nbrs(t)])lit+=S.litter[n];
+  c.mood+=(Math.min(appeal[t],6)*.02-lit*.12-(c.hunger>95?.1:0)-(c.bladder>95?.15:0))*gm;c.mood=clamp(c.mood,0,100);
+  if(c.st==='walk'&&Math.random()<.0025*gm)dropLitter(c,1);
+  if(!c.leaving&&(c.mood<10||c.age>320)){think(c,'😡');dropCart(c);leave(c)}
+  if(c.st==='walk')walkStep(c,dt);
+  else if(c.st==='decide')decide(c);
+  else{c.timer-=dt;if(c.timer<=0){const f=c.done;c.done=null;c.st='decide';f&&f(c)}}
+}
+function autoRestock(o){
+  const d=OBJ[o.t],z=S.zones[o.z];if(!d.s||d.fun)return;
+  if((z?z.auto:true)&&o.stock<=d.s*.25){const u=d.s-o.stock,cost=u*d.w;if(S.money>=cost){S.money-=cost;S.today.restock+=cost;o.stock=d.s;fx(o.x+.5,o.y,'📦','#ffb547')}}
+}
+
+// ================= STAFF =================
+function mkStaff(kind,id){const e=S.entr[0];return{id:id||S.nid++,kind,staff:1,x:e%W+.5,y:((e/W)|0)+.5,path:[],st:'idle',timer:0,spd:2.4,ox:0,oy:0}}
+function randomFloor(){for(let i=0;i<40;i++){const t=rnd(W*H);if(walk(t))return t}return -1}
+function stepStaff(s,dt){
+  if(s.st==='walk'){walkStep(s,dt);return}
+  if(s.st==='act'){s.timer-=dt;if(s.timer<=0){s.st='idle';const f=s.done;s.done=null;f&&f(s)}return}
+  if(s.kind==='janitor'){const g=new Map();for(let i=0;i<W*H;i++)if(S.litter[i]&&walk(i))g.set(i,i);
+    if(g.size&&goTo(s,g,(s,t)=>{s.st='act';s.timer=1.2;s.done=()=>{S.litter[t]=0}}))return}
+  const t=randomFloor();
+  if(t>=0&&goTo(s,new Map([[t,t]]),s=>{s.st='act';s.timer=1+Math.random()*2.5}))return;
+  s.st='act';s.timer=1;
+}
+
+// ================= LOOP =================
+function traffic(m){const h=m/60;return h<11?.6:h<14?1.2:h<17?.9:h<19.5?1.35:.6}
+function update(dt){
+  const gm=dt*4;S.time+=gm;
+  if(S.time<1260){
+    const hourly=(3+6*openShops()+1.5*countK('food'))*(.45+rating()*.2)*traffic(S.time)*(S.event?S.event.mult:1)*(S.ads?1.5:1);
+    const floorN=S.floor.reduce((a,b)=>a+b,0),cap=Math.min(140,floorN/4);
+    spawnAcc+=hourly/60*gm;
+    while(spawnAcc>=1){spawnAcc--;if(C.length<cap&&S.entr.length)spawn()}
+    if(S.event&&S.event.vip&&!S.event.vipDone&&S.time>=780){S.event.vipDone=1;spawn(true);toast('⭐ The celebrity has arrived!')}
+  }else if(!closing){closing=true;toast('🌙 The mall is closing. Shoppers are heading home.');for(const c of C){if(!c.thief)dropCart(c);c.leaving=true;if(c.st!=='walk')leave(c);else leave(c)}}
+  for(const c of C)stepC(c,dt,gm);
+  C=C.filter(c=>!c.gone);
+  for(const s of S.staff)stepStaff(s,dt);
+  for(const g of S.staff)if(g.kind==='guard')for(const c of C)if(c.thief&&c.cart.length&&Math.hypot(c.x-g.x,c.y-g.y)<3.2){
+    dropCart(c);think(c,'🚨');fx(c.x,c.y-.7,'Caught!','#ff6b6b');S.today.caught++;c.thief=false;c.mood=0;c.flags.caught=1;c.leaving=true;leave(c)}
+  for(const f of FX)f.t-=dt;FX=FX.filter(f=>f.t>0);
+  if(closing&&(C.length===0||S.time>=1340)){C=[];endDay()}
+}
+let last=performance.now(),uiT=0,goalT=0,saveT=0;
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(!modalOpen&&S.speed>0){const sdt=dt*S.speed,steps=Math.ceil(S.speed/2);for(let i=0;i<steps;i++)update(sdt/steps)}
+  draw();
+  uiT+=dt;if(uiT>.25){uiT=0;hud();livePanel()}
+  goalT+=dt;if(goalT>1){goalT=0;checkGoals()}
+  saveT+=dt;if(saveT>20){saveT=0;save()}
+  requestAnimationFrame(frame);
+}
+function endDay(){
+  closing=false;
+  let wages=0;for(const o of olist())wages+=OBJ[o.t].wage||0;for(const s of S.staff)wages+=STAFF[s.kind].wage;
+  const floorN=S.floor.reduce((a,b)=>a+b,0),upkeep=Math.round(floorN*.5);
+  S.money-=wages+upkeep;
+  const td=S.today,profit=td.rev-td.restock-wages-upkeep-(S.ads?600:0);
+  const miss=Object.entries(td.missing).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const label=k=>k==='food'?'🍔 food':k==='restroom'?'🚻 a restroom':ZONES[k].i+' a '+ZONES[k].n;
+  let tips=[];
+  if(td.noReg)tips.push(`${td.noReg} shoppers couldn't pay — a shop has no 🧾 register.`);
+  if(td.empty)tips.push(`${td.empty} times shoppers found empty shelves. Add more items or turn on auto-restock.`);
+  if(td.stolen>0&&!S.staff.some(s=>s.kind==='guard'))tips.push('Shoplifters are active. Hire a 👮 security guard.');
+  if(S.litter.reduce((a,b)=>a+b,0)>15)tips.push('The floors are dirty. Add 🗑️ bins and hire a 🧹 janitor.');
+  S.day++;S.time=540;S.today=newToday();S.ads=0;for(const z of zlist())z.revToday=0;
+  const r=Math.random();S.event=r<.45?{...EVENTS[rnd(EVENTS.length)]}:null;
+  save();
+  modal(`<h2>Day ${S.day-1} report</h2>
+  <div class="big" style="color:${profit>=0?'var(--good)':'var(--bad)'}">${profit>=0?'+':''}${fmt(profit)}</div><div class="small">Profit for the day</div>
+  <h3>Money</h3>
+  <div class="kv"><span>Sales revenue</span><span>${fmt(td.rev)}</span></div>
+  <div class="kv"><span>Restocking</span><span>-${fmt(td.restock)}</span></div>
+  <div class="kv"><span>Wages</span><span>-${fmt(wages)}</span></div>
+  <div class="kv"><span>Building upkeep</span><span>-${fmt(upkeep)}</span></div>
+  ${S.ads?'':''}<div class="kv"><span>Stolen goods</span><span>${fmt(td.stolen)}</span></div>
+  <h3>Shoppers</h3>
+  <div class="kv"><span>Visitors</span><span>${td.cust}</span></div>
+  <div class="kv"><span>Items sold</span><span>${td.sales}</span></div>
+  <div class="kv"><span>Thieves caught</span><span>${td.caught}</span></div>
+  <div class="kv"><span>Mall rating</span><span>${stars(rating())}</span></div>
+  ${miss.length?`<h3>Shoppers asked for</h3><ul>${miss.map(([k,n])=>`<li>${n} wanted ${label(k)}</li>`).join('')}</ul>`:''}
+  ${tips.length?`<h3>Tips</h3><ul>${tips.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}
+  ${S.event?`<h3>Tomorrow</h3><p>${S.event.t}</p>`:''}
+  <div class="acts"><button class="pri" data-close>Open Day ${S.day} ☀️</button></div>`);
+  if(S.money<0)toast('⚠️ You are in debt! Cut costs or raise prices.');
+}
+
+// ================= RENDER =================
+const cv=$('#cv'),ctx=cv.getContext('2d');let DPR=1,VW=0,VH=0;
+const cam={x:0,y:0,z:1};
+function resize(){DPR=Math.min(2,devicePixelRatio||1);VW=innerWidth;VH=innerHeight;cv.width=VW*DPR;cv.height=VH*DPR;placePanel()}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const EMO='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+let hover=-1,drag=null,checkMemo={key:'',res:null};
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#5d9a4a';ctx.fillRect(0,0,VW,VH);
+  const z=cam.z;ctx.setTransform(DPR*z,0,0,DPR*z,-cam.x*z*DPR,-cam.y*z*DPR);
+  const x0=Math.max(0,Math.floor(cam.x/T)-1),y0=Math.max(0,Math.floor(cam.y/T)-1),x1=Math.min(W-1,Math.ceil((cam.x+VW/z)/T)+1),y1=Math.min(H-1,Math.ceil((cam.y+VH/z)/T)+1);
+  // ground
+  let spot=0;const cars=Math.min(60,Math.round(C.length*.6));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const t=idx(x,y),px=x*T,py=y*T;
+    if(S.floor[t]){ctx.fillStyle=(x+y)%2?'#efe6d4':'#e6dbc6';ctx.fillRect(px,py,T,T);continue}
+    if(y===H-1){ctx.fillStyle='#4a4f5a';ctx.fillRect(px,py,T,T);if(x%2){ctx.fillStyle='#f2d36b';ctx.fillRect(px+4,py+15,T-8,2)}}
+    else if(y>=PARK){ctx.fillStyle='#868b95';ctx.fillRect(px,py,T,T);
+      if(y===PARK){ctx.fillStyle='#b9bcc3';ctx.fillRect(px,py,T,4)}
+      else if(y!==PARK+3){ctx.fillStyle='#e9ecef';ctx.fillRect(px,py+4,2,T-8)}}
+    else{const h=hash(x,y);ctx.fillStyle=h<.5?'#79b85f':'#73b159';ctx.fillRect(px,py,T,T);
+      if(h>.93&&(y<8||x<10||x>W-10||y>PARK-4)){ctx.font=`22px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(h>.97?'🌳':'🌲',px+16,py+16)}
+      else if(h<.08){ctx.fillStyle='#8cc872';ctx.fillRect(px+8+h*80,py+10,3,6)}}
+  }
+  // parked cars (fill spots in a stable order)
+  ctx.font=`22px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';
+  for(let y=PARK+1;y<H-1&&spot<cars;y++){if(y===PARK+3)continue;for(let x=2;x<W-2&&spot<cars;x+=1){if(hash(x*3,y*7)<.45){spot++;if(x>=x0&&x<=x1&&y>=y0&&y<=y1)ctx.fillText(hash(x,y)<.5?'🚗':'🚙',x*T+16,y*T+17)}}}
+  // zones
+  for(const zn of zlist()){const Z=ZONES[zn.t];ctx.globalAlpha=.55;ctx.fillStyle=Z.col;ctx.fillRect(zn.x*T,zn.y*T,zn.w*T,zn.h*T);ctx.globalAlpha=1;
+    ctx.strokeStyle=sel&&sel.k==='zone'&&sel.id===zn.id?'#ffb547':Z.col;ctx.lineWidth=sel&&sel.k==='zone'&&sel.id===zn.id?4:2;ctx.setLineDash([6,4]);ctx.strokeRect(zn.x*T+2,zn.y*T+2,zn.w*T-4,zn.h*T-4);ctx.setLineDash([])}
+  // litter
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const l=S.litter[idx(x,y)];if(!l)continue;for(let k=0;k<l;k++){const h=hash(x+k*13,y+k*7);ctx.fillStyle=k%2?'#b7a27a':'#cfc2a8';ctx.beginPath();ctx.arc(x*T+6+h*20,y*T+8+hash(y,x+k)*16,3,0,7);ctx.fill()}}
+  // walls & doors
+  ctx.lineCap='round';
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const t=idx(x,y);if(!S.floor[t])continue;const ent=S.entr.includes(t);
+    const sides=[[0,-1,x*T,y*T,x*T+T,y*T],[0,1,x*T,y*T+T,x*T+T,y*T+T],[-1,0,x*T,y*T,x*T,y*T+T],[1,0,x*T+T,y*T,x*T+T,y*T+T]];
+    for(const[dx,dy,ax,ay,bx,by]of sides){const nx=x+dx,ny=y+dy;if(inB(nx,ny)&&S.floor[idx(nx,ny)])continue;
+      if(ent){ctx.strokeStyle='#8fd6f5';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+        ctx.fillStyle='#b24a3a';ctx.fillRect(nx*T+5,ny*T+5,T-10,T-10);ctx.fillStyle='#fff';ctx.font='bold 7px Nunito';ctx.fillText('WELCOME',nx*T+16,ny*T+17)}
+      else{ctx.strokeStyle='#3a4154';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke()}}}
+  // objects
+  ctx.font=`19px ${EMO}`;
+  for(const o of olist()){if(o.x<x0||o.x>x1||o.y<y0||o.y>y1)continue;const d=OBJ[o.t],px=o.x*T,py=o.y*T;
+    ctx.fillStyle='rgba(0,0,0,.18)';rr(px+3,py+5,T-6,T-6,7);ctx.fill();
+    ctx.fillStyle=d.k==='decor'?'#fff7df':d.k==='register'?'#e7f0ff':'#ffffff';rr(px+3,py+2,T-6,T-6,7);ctx.fill();
+    if(sel&&sel.k==='obj'&&sel.id===o.id){ctx.strokeStyle='#ffb547';ctx.lineWidth=3;ctx.stroke()}
+    ctx.fillStyle='#000';ctx.fillText(d.i,px+16,py+15);
+    if(d.s&&!d.fun){const r=o.stock/d.s;ctx.fillStyle='#0002';ctx.fillRect(px+6,py+T-7,T-12,3);ctx.fillStyle=r>.5?'#4caf6d':r>.2?'#f0a73a':'#e5484d';ctx.fillRect(px+6,py+T-7,(T-12)*r,3);
+      if(o.stock<=0){ctx.fillStyle='#e5484d';ctx.beginPath();ctx.arc(px+T-5,py+5,5,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 8px Nunito';ctx.fillText('!',px+T-5,py+5.5);ctx.font=`19px ${EMO}`}}
+  }
+  // zone labels
+  ctx.font='800 10px Nunito';ctx.textAlign='left';
+  for(const zn of zlist()){const Z=ZONES[zn.t],s=Z.i+' '+Z.n+(RETAIL.includes(zn.t)&&!zn.regs?' · no register!':'');const w=ctx.measureText(s).width+10;
+    ctx.fillStyle=RETAIL.includes(zn.t)&&!zn.regs?'#b33a3acc':'#1b2030cc';rr(zn.x*T+4,zn.y*T-7,w,14,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(s,zn.x*T+9,zn.y*T+.5)}
+  ctx.textAlign='center';
+  // people
+  const ppl=[...C,...S.staff].sort((a,b)=>a.y-b.y);
+  for(const p of ppl){const px=(p.x+(p.ox||0))*T,py=(p.y+(p.oy||0))*T+(p.st==='walk'?Math.sin(p.bob||0)*1.2:0);
+    ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(px,py+8,9,4,0,0,7);ctx.fill();
+    ctx.fillStyle=p.staff?STAFF[p.kind].col:p.col;ctx.beginPath();ctx.arc(px,py+2,8.5,0,7);ctx.fill();
+    ctx.fillStyle=p.staff?'#e8b48a':p.skin;ctx.beginPath();ctx.arc(px,py-5,5.5,0,7);ctx.fill();
+    if(p.cart&&p.cart.length){ctx.fillStyle='#ffb547';ctx.fillRect(px+5,py,6,7)}
+    if(p.staff){ctx.font=`11px ${EMO}`;ctx.fillText(STAFF[p.kind].i,px,py+3)}
+    if(p.vip){ctx.font=`11px ${EMO}`;ctx.fillText('👑',px,py-13)}
+    if(sel&&((sel.k==='cust'&&!p.staff)||(sel.k==='staff'&&p.staff))&&sel.id===p.id){ctx.strokeStyle='#ffb547';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(px,py,14,0,7);ctx.stroke()}
+    if(p.thT>0&&p.th){ctx.globalAlpha=Math.min(1,p.thT*2);ctx.fillStyle='#fff';rr(px-14,py-34,28,19,9);ctx.fill();ctx.beginPath();ctx.moveTo(px-3,py-16);ctx.lineTo(px+3,py-16);ctx.lineTo(px,py-11);ctx.fill();
+      ctx.font=`12px ${EMO}`;ctx.fillText(p.th,px,py-24);ctx.globalAlpha=1}
+  }
+  // fx
+  ctx.font='900 13px Nunito';for(const f of FX){ctx.globalAlpha=Math.min(1,f.t);ctx.fillStyle='#1b2030';ctx.fillText(f.s,f.x*T+1,(f.y-(1.6-f.t)*.8)*T+1);ctx.fillStyle=f.col;ctx.fillText(f.s,f.x*T,(f.y-(1.6-f.t)*.8)*T)}ctx.globalAlpha=1;
+  // previews
+  drawPreview();
+  // night
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  if(S.time>1170){ctx.fillStyle=`rgba(20,25,60,${clamp((S.time-1170)/90,0,1)*.35})`;ctx.fillRect(0,0,VW,VH)}
+}
+function rectOf(a,b){const ax=a%W,ay=(a/W)|0,bx=b%W,by=(b/W)|0;return{x:Math.min(ax,bx),y:Math.min(ay,by),w:Math.abs(ax-bx)+1,h:Math.abs(ay-by)+1}}
+function check(){
+  const key=tool.k+(tool.t||'')+hover+(drag?drag.t0+'-'+drag.t1:'')+S.money+olist().length+zlist().length+S.entr.length+S.floor.reduce((a,b)=>a+b,0);
+  if(checkMemo.key===key)return checkMemo.res;
+  let res=null;
+  if((tool.k==='floor'||tool.k==='zone')&&drag&&drag.t0>=0){const r=rectOf(drag.t0,drag.t1>=0?drag.t1:drag.t0);res={r,...(tool.k==='floor'?floorCheck(r):zoneCheck(tool.t,r))}}
+  else if(tool.k==='obj'&&hover>=0)res={r:{x:hover%W,y:(hover/W)|0,w:1,h:1},...objCheck(tool.t,hover)};
+  else if(tool.k==='entr'&&hover>=0)res={r:{x:hover%W,y:(hover/W)|0,w:1,h:1},...entrCheck(hover)};
+  else if(tool.k==='del'&&hover>=0)res={r:{x:hover%W,y:(hover/W)|0,w:1,h:1},ok:true,msg:''};
+  checkMemo={key,res};
+  if(res&&tool.k!=='select'){setHint(res.ok?(res.cost?`Cost ${fmt(res.cost)} — release to build`:hintFor()):res.msg,!res.ok)}
+  return res;
+}
+function drawPreview(){
+  const res=check();if(!res)return;const r=res.r;
+  ctx.fillStyle=res.ok?(tool.k==='del'?'rgba(255,107,107,.35)':'rgba(95,211,141,.35)'):'rgba(255,107,107,.4)';ctx.fillRect(r.x*T,r.y*T,r.w*T,r.h*T);
+  ctx.strokeStyle=res.ok?(tool.k==='del'?'#ff6b6b':'#5fd38d'):'#ff6b6b';ctx.lineWidth=2;ctx.strokeRect(r.x*T,r.y*T,r.w*T,r.h*T);
+  if(tool.k==='obj'){ctx.globalAlpha=.75;ctx.font=`19px ${EMO}`;ctx.fillText(OBJ[tool.t].i,r.x*T+16,r.y*T+15);ctx.globalAlpha=1}
+  if(tool.k==='zone'||tool.k==='floor'){const s=`${r.w}×${r.h}${res.cost?' · '+fmt(res.cost):''}`;ctx.font='900 12px Nunito';const w=ctx.measureText(s).width+12;ctx.fillStyle='#1b2030dd';rr(r.x*T,r.y*T-20,w,17,8);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(s,r.x*T+6,r.y*T-11);ctx.textAlign='center'}
+}
+
+// ================= BUILD CHECKS =================
+function floorCheck(r){
+  let n=0,touch=false;
+  for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++){const t=idx(x,y);if(S.floor[t])continue;
+    if(x<1||y<1||x>W-2||y>PARK-2)return{ok:false,msg:'You can only build on the grass, not the parking lot.'};
+    for(const nb of nbrs(t)){if(S.floor[nb])touch=true;if(S.entr.includes(nb))return{ok:false,msg:'That would cover an entrance. Move the entrance first.'}}
+    n++}
+  if(!n)return{ok:false,msg:'Drag over grass next to the mall to expand it.'};
+  if(!touch)return{ok:false,msg:'New floor must connect to the mall.'};
+  const cost=n*8;if(cost>S.money)return{ok:false,msg:`Not enough money (${fmt(cost)}).`,cost};
+  return{ok:true,cost};
+}
+function zoneCheck(t,r){
+  const Z=ZONES[t];
+  for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++){const i=idx(x,y);
+    if(!S.floor[i])return{ok:false,msg:'Shops must be inside the mall.'};
+    if(S.zone[i]>=0)return{ok:false,msg:'That overlaps another shop.'};
+    if(S.entr.includes(i))return{ok:false,msg:'Keep entrances outside shops.'};
+    if(S.obj[i]>=0)return{ok:false,msg:'Clear the objects in the way first.'}}
+  if(r.w<Z.min||r.h<Z.min)return{ok:false,msg:`A ${Z.n} must be at least ${Z.min}×${Z.min}.`};
+  const cost=r.w*r.h*Z.c;if(cost>S.money)return{ok:false,msg:`Not enough money (${fmt(cost)}).`,cost};
+  return{ok:true,cost};
+}
+function objCheck(t,ti){
+  const d=OBJ[t];
+  if(!S.floor[ti])return{ok:false,msg:'Place it inside the mall.'};
+  if(S.obj[ti]>=0)return{ok:false,msg:'Something is already there.'};
+  if(S.entr.includes(ti))return{ok:false,msg:'Keep the entrance clear.'};
+  const zi=S.zone[ti],zt=zi>=0?S.zones[zi].t:null;
+  if(d.z==='retail'&&!RETAIL.includes(zt))return{ok:false,msg:'Registers go inside a shop.'};
+  if(d.z&&d.z!=='retail'&&zt!==d.z)return{ok:false,msg:`This goes inside a ${ZONES[d.z].n}.`};
+  if(d.c>S.money)return{ok:false,msg:`Not enough money (${fmt(d.c)}).`};
+  if(blocksPath(ti))return{ok:false,msg:'That would block a walkway.'};
+  return{ok:true,cost:d.c};
+}
+function entrCheck(ti){
+  if(!S.floor[ti])return{ok:false,msg:'Entrances go on the edge of the mall floor.'};
+  if(S.entr.includes(ti))return{ok:false,msg:'Already an entrance.'};
+  if(!nbrs(ti).some(n=>!S.floor[n]))return{ok:false,msg:'Must be on an outside wall.'};
+  if(S.zone[ti]>=0||S.obj[ti]>=0)return{ok:false,msg:'Keep it clear of shops and objects.'};
+  if(S.money<500)return{ok:false,msg:'Not enough money ($500).'};
+  return{ok:true,cost:500};
+}
+
+// ================= ACTIONS =================
+function buildFloor(r){const c=floorCheck(r);if(!c.ok){toast(c.msg);return}
+  for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)S.floor[idx(x,y)]=1;S.money-=c.cost;toast(`🧱 Mall expanded (${fmt(c.cost)})`)}
+function buildZone(t,r){const c=zoneCheck(t,r);if(!c.ok){toast(c.msg);return}
+  const id=S.nid++;S.zones[id]={id,t,x:r.x,y:r.y,w:r.w,h:r.h,markup:1,auto:true,rev:0,revToday:0,cost:c.cost};
+  for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++)S.zone[idx(x,y)]=id;
+  S.money-=c.cost;recalc();itemZone=t;
+  toast(`${ZONES[t].i} ${ZONES[t].n} zoned! Now add items${RETAIL.includes(t)?' and a 🧾 register':''}.`);
+  setCat('items');
+}
+function placeObj(t,ti){const c=objCheck(t,ti);if(!c.ok){toast(c.msg);return}
+  const d=OBJ[t],id=S.nid++;S.objs[id]={id,t,x:ti%W,y:(ti/W)|0,z:S.zone[ti],stock:d.s||0};S.obj[ti]=id;S.money-=d.c;S.litter[ti]=0;recalc();
+  fx(ti%W+.5,((ti/W)|0)+.2,'-'+fmt(d.c),'#ff9b9b');
+}
+function removeObj(id){const o=S.objs[id];if(!o)return;const d=OBJ[o.t];S.money+=Math.round(d.c*.5);S.obj[idx(o.x,o.y)]=-1;delete S.objs[id];if(sel&&sel.k==='obj'&&sel.id===id)closePanel();recalc()}
+function removeZone(id){const z=S.zones[id];if(!z)return;
+  for(const o of olist())if(o.z===id)removeObj(o.id);
+  for(let y=z.y;y<z.y+z.h;y++)for(let x=z.x;x<z.x+z.w;x++)S.zone[idx(x,y)]=-1;
+  S.money+=Math.round(z.cost*.5);delete S.zones[id];for(const c of C)if(c.shop===id){dropCart(c);c.shop=-1}
+  closePanel();recalc();toast('Shop demolished (50% refunded).');
+}
+function addEntr(ti){const c=entrCheck(ti);if(!c.ok){toast(c.msg);return}S.entr.push(ti);S.money-=500;toast('🚪 New entrance built!')}
+function delAt(ti){
+  if(S.obj[ti]>=0){removeObj(S.obj[ti]);return}
+  if(S.entr.includes(ti)){if(S.entr.length<2){toast('Your mall needs at least one entrance.');return}S.entr=S.entr.filter(e=>e!==ti);toast('Entrance removed.');return}
+  if(S.zone[ti]>=0){const z=S.zones[S.zone[ti]];confirmBox(`Demolish this ${ZONES[z.t].n} and everything in it? You get 50% back.`,()=>removeZone(z.id));return}
+  if(S.litter[ti]){S.litter[ti]=0;return}
+  toast('Nothing to remove here.');
+}
+
+// ================= UI =================
+let cat='select',tool={k:'select'},itemZone='clothing',sel=null;
+function setCat(c){cat=c;document.querySelectorAll('#cats button').forEach(b=>b.classList.toggle('on',b.dataset.c===c));tool={k:'select'};renderTray();updateHint();placePanel()}
+function setTool(t){tool=t;renderTray();updateHint()}
+function tb(on,ic,nm,pr,sb,data){return`<button class="tool${on?' on':''}" ${data}><span class="ic">${ic}</span><span class="nm">${nm}</span>${pr?`<span class="pr">${pr}</span>`:''}${sb?`<span class="sb">${sb}</span>`:''}</button>`}
+function renderTray(){
+  let ch='',h='';
+  if(cat==='select')h='<div class="note">Tap a shop, item or shopper to inspect it. Drag to look around, pinch to zoom.</div>';
+  if(cat==='build'){h+=tb(tool.k==='floor','🧱','Expand Mall','$8/tile','','data-t="floor"');h+=tb(tool.k==='entr','🚪','Entrance','$500','','data-t="entr"');h+=tb(tool.k==='del','🚧','Remove','50% back','','data-t="del"')}
+  if(cat==='shops')for(const k in ZONES){const z=ZONES[k];h+=tb(tool.k==='zone'&&tool.t===k,z.i,z.n,'$'+z.c+'/tile',`min ${z.min}×${z.min}`,`data-t="zone" data-v="${k}"`)}
+  if(cat==='items'){for(const k in ZONES)ch+=`<button class="chip${itemZone===k?' on':''}" data-chip="${k}">${ZONES[k].i} ${ZONES[k].n}</button>`;
+    for(const id in OBJ){const d=OBJ[id];if(d.z===itemZone||(d.z==='retail'&&RETAIL.includes(itemZone)))h+=tb(tool.k==='obj'&&tool.t===id,d.i,d.n,fmt(d.c),d.p?`sells $${d.p}`:d.k==='decor'?'+appeal':d.k==='seat'?'seating':d.k==='register'?'checkout':'',`data-t="obj" data-v="${id}"`)}}
+  if(cat==='extras')for(const id in OBJ){const d=OBJ[id];if(d.z===null)h+=tb(tool.k==='obj'&&tool.t===id,d.i,d.n,fmt(d.c),d.p?`$${d.p}/use`:d.k==='decor'?'+appeal':'',`data-t="obj" data-v="${id}"`)}
+  if(cat==='staff'){for(const k in STAFF){const s=STAFF[k],n=S.staff.filter(x=>x.kind===k).length;h+=tb(false,s.i,'Hire '+s.n.split(' ').pop(),fmt(s.hire),`$${s.wage}/day · ${n}`,`data-hire="${k}"`)}
+    h+=tb(false,'📣','Ad Campaign','$600',S.ads?'running':'+50% visitors','data-ads="1"')}
+  $('#chips').innerHTML=ch;$('#tools').innerHTML=h;
+}
+function hintFor(){
+  return{select:'Tap anything to inspect it. Drag to move, pinch to zoom.',floor:'Drag across the grass beside the mall to add floor space.',entr:'Tap an outside wall tile to add another entrance.',
+    del:'Tap an item to sell it, or a shop to demolish it.',zone:tool.t?`Drag inside the mall to zone a ${ZONES[tool.t].n} (min ${ZONES[tool.t].min}×${ZONES[tool.t].min}).`:'',
+    obj:tool.t?`Tap or drag to place: ${OBJ[tool.t].n}. Use two fingers to move the map.`:''}[tool.k]||'';
+}
+function updateHint(){
+  if(tool.k==='select'){
+    if(cat==='shops')return setHint('Pick a shop type below, then drag a rectangle inside the mall.');
+    if(cat==='items')return setHint(`Pick an item below and tap inside your ${ZONES[itemZone].n} to place it.`);
+    if(cat==='extras')return setHint('Amenities go anywhere in the mall. Plants and trees cheer shoppers up; bins stop litter.');
+    if(cat==='staff')return setHint('Janitors clean litter. Guards catch shoplifters (dark hoodies 👀).');
+    if(cat==='build')return setHint('Expand the mall, add entrances, or remove things.');
+  }
+  setHint(hintFor());
+}
+function setHint(s,err){const h=$('#hint');h.textContent=s;h.classList.toggle('err',!!err)}
+$('#cats').onclick=e=>{const b=e.target.closest('button');if(b)setCat(b.dataset.c)};
+$('#bottom').addEventListener('click',e=>{
+  const ch=e.target.closest('[data-chip]');if(ch){itemZone=ch.dataset.chip;tool={k:'select'};renderTray();updateHint();return}
+  const b=e.target.closest('.tool');if(!b)return;
+  if(b.dataset.hire){const k=b.dataset.hire,s=STAFF[k];if(S.money<s.hire){toast('Not enough money.');return}S.money-=s.hire;S.staff.push(mkStaff(k));toast(`${s.i} Hired a ${s.n}!`);renderTray();return}
+  if(b.dataset.ads){if(S.ads){toast('An ad campaign is already running today.');return}if(S.money<600){toast('Not enough money.');return}S.money-=600;S.ads=1;toast('📣 Ads are running — expect more visitors today!');renderTray();return}
+  const t=b.dataset.t,v=b.dataset.v;
+  if(tool.k===t&&tool.t===v)setTool({k:'select'});else setTool({k:t,t:v});
+});
+document.querySelectorAll('#speed [data-s]').forEach(b=>b.onclick=()=>{S.speed=+b.dataset.s;hud()});
+$('#menuBtn').onclick=menu;
+
+const stars=r=>{const f=Math.round(r);return'★'.repeat(f)+'☆'.repeat(5-f)};
+function clock(m){const h=Math.floor(m/60)%24,mm=Math.floor(m%60);return`${h}:${String(mm).padStart(2,'0')}`}
+function hud(){
+  $('#money').textContent=fmt(S.money);$('#money').style.color=S.money<0?'var(--bad)':'';
+  $('#clock').textContent=`Day ${S.day} · ${clock(Math.min(S.time,1260))}${S.time>=1260?' 🌙':''}`;
+  $('#rating').textContent=stars(rating());$('#vis').textContent='👥 '+C.length;
+  document.querySelectorAll('#speed [data-s]').forEach(b=>b.classList.toggle('on',+b.dataset.s===S.speed));
+  const g=GOALS.findIndex((_,i)=>!S.goals.includes(i));const ge=$('#goal');
+  if(g>=0){ge.style.display='block';ge.innerHTML=`🎯 <b>Goal:</b> ${GOALS[g].t} <span class="small">(+${fmt(GOALS[g].r)})</span>`}else ge.style.display='none';
+  const ev=$('#evt');if(S.event&&S.time<1260){ev.style.display='block';ev.textContent=S.event.t}else ev.style.display='none';
+}
+function checkGoals(){GOALS.forEach((g,i)=>{if(!S.goals.includes(i)&&g.f()){S.goals.push(i);S.money+=g.r;toast(`🎯 Goal complete: ${g.t}! +${fmt(g.r)}`)}})}
+function toast(s){const d=document.createElement('div');d.className='toast';d.textContent=s;$('#toasts').appendChild(d);setTimeout(()=>d.remove(),3200);while($('#toasts').children.length>3)$('#toasts').firstChild.remove()}
+function modal(html){$('#card').innerHTML=html;$('#modal').style.display='flex';modalOpen=true}
+function closeModal(){$('#modal').style.display='none';modalOpen=false}
+$('#modal').addEventListener('click',e=>{const b=e.target.closest('[data-close]');if(b||e.target.id==='modal')closeModal();const a=e.target.closest('[data-m]');if(a)menuAct(a.dataset.m)});
+let confirmCb=null;
+function confirmBox(msg,cb){confirmCb=cb;modal(`<h2>Are you sure?</h2><p>${esc(msg)}</p><div class="acts"><button data-close>Cancel</button><button class="dan" data-m="yes">Yes, do it</button></div>`)}
+function menu(){modal(`<h2>Mall office</h2>
+  <button class="mbtn" data-m="goals">🎯 Goals (${S.goals.length}/${GOALS.length})</button>
+  <button class="mbtn" data-m="help">❓ How to play</button>
+  <button class="mbtn" data-m="save">💾 Save now</button>
+  <button class="mbtn" data-m="new">🆕 Start a new mall</button>
+  <div class="acts"><button data-close>Close</button></div>`)}
+function menuAct(m){
+  if(m==='yes'){closeModal();const f=confirmCb;confirmCb=null;f&&f();return}
+  if(m==='goals')modal(`<h2>Goals</h2>${GOALS.map((g,i)=>`<div class="gl"><span class="c">${S.goals.includes(i)?'✅':'⬜'}</span><div>${g.t}<div class="small">Reward ${fmt(g.r)}</div></div></div>`).join('')}<div class="acts"><button data-close>Close</button></div>`);
+  if(m==='help')help();
+  if(m==='save'){save();closeModal();toast('💾 Saved on this device.')}
+  if(m==='new')confirmBox('Start over with a brand new mall? Your current mall will be lost.',()=>{newGame();centerCam();save();renderTray();toast('🆕 A fresh mall awaits!')});
+}
+function help(){modal(`<h2>🏬 Mall Tycoon</h2>
+  <p>You own an empty mall. Build it into the best shopping destination in town.</p>
+  <h3>Build like a sim</h3>
+  <ul><li><b>Shops tab:</b> drag a rectangle inside the mall to zone a shop — clothing, electronics, toys, books, grocery, sports, a food court or restrooms.</li>
+  <li><b>Items tab:</b> place products that match the shop. Every store needs a 🧾 <b>cash register</b> or nobody can pay.</li>
+  <li><b>Extras:</b> benches, plants, bins, ATMs, vending and arcade machines, a fountain and a holiday tree.</li>
+  <li><b>Build tab:</b> expand onto the grass, add entrances, or remove things for a 50% refund.</li></ul>
+  <h3>Shoppers</h3>
+  <ul><li>Each shopper arrives with a wish list, a budget and needs: hunger 🍔, restroom 🚻 and energy 🪑.</li>
+  <li>Watch their thought bubbles. ❓ means they wanted a shop you don't have; 📦 means empty shelves; 💸 means it's too pricey.</li>
+  <li>Tap a shop to set prices. Higher prices earn more per sale, but fewer people buy.</li>
+  <li>Litter and long walks make people grumpy. Plants and decor make them happy and raise your star rating, which brings more visitors.</li>
+  <li>Shoplifters wear dark hoodies. Hire a 👮 guard to catch them.</li></ul>
+  <h3>Each day</h3>
+  <p>The mall opens at 9:00 and closes at 21:00. At night you pay wages and upkeep, and get a report on what shoppers wanted.</p>
+  <p class="small">Controls: drag to move the map, pinch or scroll to zoom. While placing, use two fingers to move the map. Your mall saves on this device.</p>
+  <div class="acts"><button class="pri" data-close>Let's build!</button></div>`)}
+
+// ---- Panel ----
+function placePanel(){const p=$('#panel');p.style.bottom=($('#bottom').offsetHeight+8)+'px'}
+function closePanel(){sel=null;$('#panel').style.display='none'}
+function openPanel(s){sel=s;renderPanel()}
+function bar(v,col){return`<div class="bar"><i style="width:${clamp(v,0,100)}%;background:${col}"></i></div>`}
+function renderPanel(){
+  const p=$('#panel');if(!sel){p.style.display='none';return}
+  let h='';
+  if(sel.k==='zone'){const z=S.zones[sel.id];if(!z)return closePanel();const Z=ZONES[z.t],shop=z.t!=='restroom';
+    h=`<div class="ph"><span>${Z.i} ${Z.n}</span><button class="x" data-p="close">✕</button></div><div id="live"></div>
+    ${shop?`<div class="kv" style="border:0"><span>Prices</span><span id="mkv">${Math.round(z.markup*100)}%</span></div>
+    <input type="range" id="mk" min="50" max="200" step="5" value="${Math.round(z.markup*100)}">
+    <div class="small">Higher prices = more profit per sale, fewer buyers.</div>
+    <label class="ck"><input type="checkbox" id="auto" ${z.auto?'checked':''}> Auto-restock shelves (pays wholesale)</label>`:''}
+    <div class="acts"><button class="pri" data-p="items">➕ Add items</button><button class="dan" data-p="demo">Demolish</button></div>`}
+  if(sel.k==='obj'){const o=S.objs[sel.id];if(!o)return closePanel();const d=OBJ[o.t];
+    h=`<div class="ph"><span>${d.i} ${d.n}</span><button class="x" data-p="close">✕</button></div><div id="live"></div>
+    <div class="acts">${d.s&&!d.fun?`<button class="pri" data-p="restock">📦 Restock</button>`:''}<button class="dan" data-p="sell">Sell (+${fmt(d.c*.5)})</button></div>`}
+  if(sel.k==='cust')h=`<div class="ph"><span>🛍️ Shopper</span><button class="x" data-p="close">✕</button></div><div id="live"></div>`;
+  if(sel.k==='staff'){const s=S.staff.find(x=>x.id===sel.id);if(!s)return closePanel();const st=STAFF[s.kind];
+    h=`<div class="ph"><span>${st.i} ${st.n}</span><button class="x" data-p="close">✕</button></div><div class="kv"><span>Wage</span><span>$${st.wage}/day</span></div>
+    <div class="small" style="margin-top:6px">${s.kind==='janitor'?'Sweeps up litter around the mall.':'Patrols the mall and catches shoplifters nearby.'}</div>
+    <div class="acts"><button class="dan" data-p="fire">Let go</button></div>`}
+  p.innerHTML=h;p.style.display='block';placePanel();livePanel();
+  const mk=$('#mk');if(mk)mk.oninput=()=>{const z=S.zones[sel.id];z.markup=mk.value/100;$('#mkv').textContent=mk.value+'%'};
+  const au=$('#auto');if(au)au.onchange=()=>{const z=S.zones[sel.id];z.auto=au.checked;if(z.auto)for(const o of olist())if(o.z===z.id)autoRestock(o)};
+}
+function livePanel(){
+  if(!sel)return;const el=$('#live');if(!el)return;let h='';
+  if(sel.k==='zone'){const z=S.zones[sel.id];if(!z)return closePanel();
+    h=`<div class="kv"><span>Size</span><span>${z.w}×${z.h}</span></div><div class="kv"><span>Products</span><span>${z.items} (${z.stocked} in stock)</span></div>
+    <div class="kv"><span>Revenue today</span><span>${fmt(z.revToday)}</span></div><div class="kv"><span>All-time revenue</span><span>${fmt(z.rev)}</span></div>`;
+    if(RETAIL.includes(z.t)&&!z.regs)h+='<div class="warn">⚠️ No cash register — shoppers can\'t pay here!</div>';
+    if(z.t!=='restroom'&&!z.items)h+='<div class="warn">⚠️ Nothing to sell yet. Add items.</div>';
+    else if(z.items&&z.stocked<z.items)h+=`<div class="warn">📦 ${z.items-z.stocked} shelves empty.</div>`;
+    if(z.t==='restroom'&&!olist().some(o=>o.z===z.id&&OBJ[o.t].k==='toilet'))h+='<div class="warn">⚠️ Add a toilet.</div>';
+    if(z.t==='food'&&!olist().some(o=>o.z===z.id&&OBJ[o.t].k==='seat'))h+='<div class="small">Tip: dining tables keep diners happy.</div>';
+    if(z.decor)h+=`<div class="ok">✨ ${z.decor} decor item${z.decor>1?'s':''} make shoppers more likely to buy.</div>`}
+  if(sel.k==='obj'){const o=S.objs[sel.id];if(!o)return closePanel();const d=OBJ[o.t],z=S.zones[o.z];
+    if(d.s&&!d.fun){h+=`<div class="kv"><span>Stock</span><span>${o.stock}/${d.s}</span></div>${bar(o.stock/d.s*100,o.stock/d.s>.2?'#5fd38d':'#ff6b6b')}
+      <div class="kv"><span>Sells for</span><span>${fmt(d.p*(z?z.markup:1))}</span></div><div class="kv"><span>Wholesale cost</span><span>$${d.w}</span></div>
+      <div class="kv"><span>Full restock</span><span>${fmt((d.s-o.stock)*d.w)}</span></div>`}
+    else if(d.fun)h+=`<div class="kv"><span>Price per play</span><span>$${d.p}</span></div><div class="small">Shoppers play for fun and leave happier.</div>`;
+    else h+=`<div class="small">${{register:'Checkout for this shop. Comes with a cashier ($40/day).',decor:'Makes nearby shoppers happier'+(z?' and more likely to buy here.':'.'),seat:'Diners sit here to eat.',toilet:'Relieves shoppers in a hurry.',bench:'Tired shoppers rest here.',bin:'Stops litter within 5 tiles.',atm:'Shoppers low on cash withdraw more. You earn $2 per use.'}[d.k]||''}</div>`;
+    if(d.wage)h+=`<div class="small">Staff wage: $${d.wage}/day</div>`}
+  if(sel.k==='cust'){const c=C.find(x=>x.id===sel.id);if(!c)return closePanel();
+    const mood=c.mood>75?'😄':c.mood>50?'🙂':c.mood>25?'😐':'😠';
+    const doing={walk:c.leaving?'Heading home':'Walking',browse:'Browsing',pay:'Paying',order:'Ordering food',eat:'Eating',use:'In the restroom',sit:'Resting',atm:'Using the ATM',play:'Playing arcade',decide:'Thinking'}[c.st]||'';
+    h=`<div class="kv"><span>Doing</span><span>${doing}</span></div><div class="kv"><span>Mood</span><span>${mood} ${Math.round(c.mood)}</span></div>${bar(c.mood,'#ffb547')}
+    <div class="kv"><span>Hunger</span><span>${Math.round(clamp(c.hunger,0,100))}</span></div>${bar(c.hunger,'#ff9b6b')}
+    <div class="kv"><span>Restroom</span><span>${Math.round(clamp(c.bladder,0,100))}</span></div>${bar(c.bladder,'#6bc3ff')}
+    <div class="kv"><span>Energy</span><span>${Math.round(clamp(c.energy,0,100))}</span></div>${bar(c.energy,'#5fd38d')}
+    <div class="kv"><span>Budget left</span><span>${fmt(c.budget)}</span></div><div class="kv"><span>Spent here</span><span>${fmt(c.spent)}</span></div>
+    <div class="kv"><span>Wish list</span><span>${c.wants.map(w=>ZONES[w].i).join(' ')||'—'}</span></div>
+    ${c.cart.length?`<div class="kv"><span>In basket</span><span>${c.cart.length} items · ${fmt(cartSum(c))}</span></div>`:''}
+    ${c.vip?'<div class="ok">⭐ Celebrity shopper! Their opinion counts extra.</div>':''}${c.thief?'<div class="warn">🕵️ Looks a bit suspicious…</div>':''}`}
+  el.innerHTML=h;
+}
+$('#panel').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;const a=b.dataset.p;
+  if(a==='close')closePanel();
+  if(a==='items'){const z=S.zones[sel.id];itemZone=z.t;closePanel();setCat(z.t==='restroom'||z.t==='food'||RETAIL.includes(z.t)?'items':'items')}
+  if(a==='demo'){const id=sel.id;confirmBox(`Demolish this ${ZONES[S.zones[id].t].n} and everything in it? You get 50% back.`,()=>removeZone(id))}
+  if(a==='restock'){const o=S.objs[sel.id],d=OBJ[o.t],cost=(d.s-o.stock)*d.w;if(cost<=0){toast('Already full.');return}if(S.money<cost){toast('Not enough money.');return}S.money-=cost;S.today.restock+=cost;o.stock=d.s;recalc();livePanel()}
+  if(a==='sell')removeObj(sel.id);
+  if(a==='fire'){S.staff=S.staff.filter(s=>s.id!==sel.id);closePanel();renderTray();toast('Staff member let go.')}
+});
+
+// ---- Input ----
+const ptrs=new Map();let pinch=null,wasPinch=false;
+function s2w(sx,sy){return{x:sx/cam.z+cam.x,y:sy/cam.z+cam.y}}
+function tileAt(sx,sy){const w=s2w(sx,sy),x=Math.floor(w.x/T),y=Math.floor(w.y/T);return inB(x,y)?idx(x,y):-1}
+function clampCam(){cam.x=clamp(cam.x,-VW/cam.z*.5,W*T-VW/cam.z*.5);cam.y=clamp(cam.y,-VH/cam.z*.5,H*T-VH/cam.z*.5)}
+function centerCam(){cam.z=clamp(Math.min(VW/(26*T),VH/(20*T)),.5,1.6);cam.x=28*T-VW/cam.z/2;cam.y=20*T-VH/cam.z/2+40/cam.z}
+const rectTool=()=>tool.k==='floor'||tool.k==='zone';
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2){drag=null;wasPinch=true;const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,w:s2w((a.x+b.x)/2,(a.y+b.y)/2),z:cam.z};return}
+  if(ptrs.size>2)return;
+  const t=tileAt(e.clientX,e.clientY);
+  drag={sx:e.clientX,sy:e.clientY,cx:cam.x,cy:cam.y,moved:false,t0:t,t1:t,btn:e.button,pan:e.button===1||e.button===2||tool.k==='select'};
+  if(!drag.pan)hover=t;
+});
+cv.addEventListener('pointermove',e=>{
+  if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&ptrs.size>=2){const[a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);cam.z=clamp(pinch.z*d/pinch.d,.35,2.6);const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;cam.x=pinch.w.x-mx/cam.z;cam.y=pinch.w.y-my/cam.z;clampCam();return}
+  const t=tileAt(e.clientX,e.clientY);
+  if(!drag){if(e.pointerType==='mouse')hover=t;return}
+  if(wasPinch)return;
+  if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>7)drag.moved=true;
+  if(drag.pan){if(drag.moved){cam.x=drag.cx-(e.clientX-drag.sx)/cam.z;cam.y=drag.cy-(e.clientY-drag.sy)/cam.z;clampCam()}}
+  else{drag.t1=t;hover=t}
+});
+function endPtr(e){
+  ptrs.delete(e.pointerId);
+  if(pinch){if(ptrs.size<2)pinch=null;if(ptrs.size===0)wasPinch=false;drag=null;return}
+  if(ptrs.size===0&&wasPinch){wasPinch=false;drag=null;return}
+  if(!drag)return;const d=drag;drag=null;
+  if(e.type==='pointercancel')return;
+  if(d.pan){if(!d.moved&&tool.k==='select')tapSelect(e.clientX,e.clientY);return}
+  const t=d.t1;if(t<0)return;
+  if(rectTool()){const r=rectOf(d.t0,t);tool.k==='floor'?buildFloor(r):buildZone(tool.t,r)}
+  else if(tool.k==='obj')placeObj(tool.t,t);
+  else if(tool.k==='entr')addEntr(t);
+  else if(tool.k==='del')delAt(t);
+  if(e.pointerType!=='mouse')hover=-1;
+  checkMemo.key='';
+}
+cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
+cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!drag)hover=-1});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{e.preventDefault();const w=s2w(e.clientX,e.clientY);cam.z=clamp(cam.z*Math.exp(-e.deltaY*.0015),.35,2.6);cam.x=w.x-e.clientX/cam.z;cam.y=w.y-e.clientY/cam.z;clampCam()},{passive:false});
+addEventListener('keydown',e=>{if(e.key===' '){S.speed=S.speed?0:1;hud()}if(e.key==='Escape'){setTool({k:'select'});closePanel()}if('124'.includes(e.key)&&e.key.length===1){S.speed=+e.key;hud()}
+  const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]}[e.key];if(k){cam.x+=k[0]*60/cam.z;cam.y+=k[1]*60/cam.z;clampCam()}});
+function tapSelect(sx,sy){
+  const w=s2w(sx,sy),wx=w.x/T,wy=w.y/T;
+  let best=null,bd=.6;
+  for(const c of C){const d=Math.hypot(c.x+c.ox-wx,c.y+c.oy-.1-wy);if(d<bd){bd=d;best={k:'cust',id:c.id}}}
+  for(const s of S.staff){const d=Math.hypot(s.x-wx,s.y-.1-wy);if(d<bd){bd=d;best={k:'staff',id:s.id}}}
+  if(best)return openPanel(best);
+  const t=tileAt(sx,sy);if(t<0)return closePanel();
+  if(S.obj[t]>=0)return openPanel({k:'obj',id:S.obj[t]});
+  if(S.zone[t]>=0)return openPanel({k:'zone',id:S.zone[t]});
+  closePanel();
+}
+
+// ================= BOOT =================
+addEventListener('resize',resize);
+resize();
+if(!load())newGame();
+centerCam();renderTray();hud();
+try{if(!localStorage.getItem('mallTycoonHelp')){help();localStorage.setItem('mallTycoonHelp','1')}}catch(e){help()}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
