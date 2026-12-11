@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Mall Tycoon</title>
+<title>Mall Authority</title>
 <meta name="claude:search" content="A top-down mall management game where you expand a building on a tile grid, zone shops like clothing, electronics, toys and a food court, and place shelves and products that customers browse and buy. Shoppers walk in, have needs like hunger and restrooms, pay at registers, drop litter, and sometimes shoplift. A tycoon sim in the style of prison or hospital builder games, with day reports, goals, staff and pricing.">
 <style>
 /* VOICE: playful tycoon sim, warm and toy-like
@@ -744,7 +744,7 @@ function menuAct(m){
   if(m==='save'){save();closeModal();toast('💾 Saved on this device.')}
   if(m==='new')confirmBox('Start over with a brand new mall? Your current mall will be lost.',()=>{newGame();centerCam();save();renderTray();toast('🆕 A fresh mall awaits!')});
 }
-function help(){modal(`<h2>🏬 Mall Tycoon</h2>
+function help(){modal(`<h2>🏬 Mall Authority</h2>
   <p>You own an empty mall. Build it into the best shopping destination in town.</p>
   <h3>Build like a sim</h3>
   <ul><li><b>Shops tab:</b> drag a rectangle inside the mall to zone a shop — clothing, electronics, toys, books, grocery, sports, a food court or restrooms.</li>
